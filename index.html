@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF con IA</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+body { margin:0; font-family: Inter, sans-serif; background:#071126; color:#fff;}
+.wrap { max-width:900px; margin:30px auto; padding:20px;}
+.card { background:#0f2a44; padding:20px; border-radius:12px; box-shadow:0 8px 20px rgba(0,0,0,0.4);}
+h1 { margin-top:0;}
+label { display:block; margin-top:12px; color:#9fb3d3; font-size:13px;}
+textarea, input[type="text"] { width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:#071a2d; color:#e8f3ff; box-sizing:border-box; outline:none;}
+textarea { min-height:150px; resize:vertical;}
+.btn { margin-top:14px; padding:10px 16px; border:none; border-radius:8px; background:#1fb6ff; color:#fff; font-weight:600; cursor:pointer;}
+.btn:hover { background:#3b82f6;}
+.muted { font-size:13px; color:#9fb3d3; margin-top:6px;}
+.loading { font-size:14px; color:#1fb6ff; margin-top:10px;}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="card">
+    <h1>PDF personalizado con IA</h1>
+    <div class="muted">Pega tu texto, indica tu afición y la IA lo reescribirá. Al generar el PDF, se verá profesional con negritas y secciones claras.</div>
+
+    <label>Tu texto / temario</label>
+    <textarea id="originalText" placeholder="Pega aquí tu contenido..."></textarea>
+
+<label for="hobby">Afición</label>
+<textarea id="originalText" placeholder="Pon aquí tu afición..."></textarea>
+    <button class="btn" id="rewriteBtn">Reescribir con IA</button>
+    <div id="loading" class="loading" style="display:none">La IA está procesando tu texto...</div>
+
+    <label>Texto reescrito</label>
+    <textarea id="rewrittenText" placeholder="Aquí aparecerá el texto reescrito..."></textarea>
+
+    <button class="btn" id="generatePdfBtn">Generar PDF bonito</button>
+  </div>
+</div>
+
+<script>
+const originalText = document.getElementById('originalText');
+const rewrittenText = document.getElementById('rewrittenText');
+const loadingDiv = document.getElementById('loading');
+
+async function rewriteText() {
+  const content = originalText.value.trim();
+  const hobby = document.getElementById('hobby').value.trim() || 'baloncesto';
+  if (!content) { alert('Introduce tu texto'); return; }
+
+  loadingDiv.style.display = 'block';
+  rewrittenText.value = '';
+
+  const API_URL = 'https://magicloops.dev/api/loop/26040428-d335-4209-b6fb-7e40d44f6a94/run';
+  const API_KEY = 'TU_LLAVE_API_AQUI';
+
+  try {
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${API_KEY}`
+      },
+      body: JSON.stringify({
+        message: `Toma este texto y reescríbelo usando ejemplos de la afición "${hobby}". Mantén títulos, negritas (***texto***) y cursivas (**texto**) correctamente para que se entienda mejor:\n\n${content}`,
+        context: "Eres un profesor que hace que los temas sean claros usando aficiones para ejemplos y comparaciones."
+      })
+    });
+    const data = await response.json();
+    rewrittenText.value = data.reply || 'Error: la API no devolvió texto';
+  } catch (err) {
+    console.error(err);
+    rewrittenText.value = 'Error al conectar con la API';
+  }
+
+  loadingDiv.style.display = 'none';
+}
+
+// Convierte texto con ***negritas*** y **cursivas** a formato PDF con estilos reales
+function drawStyledText(pdf, text, xStart, yStart, maxWidth=170, lineHeight=7) {
+  const lines = text.split('\n');
+  let y = yStart;
+
+  lines.forEach(line => {
+    let segments = [];
+    // Reemplaza negritas ***texto*** y cursivas **texto**
+    let remaining = line;
+    const regex = /(\*\*\*(.*?)\*\*\*)|(\*\*(.*?)\*\*)/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = regex.exec(line)) !== null) {
+      if (match.index > lastIndex) segments.push({text: line.slice(lastIndex, match.index), style:'normal'});
+      if (match[1]) segments.push({text: match[2], style:'bold'});
+      if (match[3]) segments.push({text: match[4], style:'italic'});
+      lastIndex = regex.lastIndex;
+    }
+    if (lastIndex < line.length) segments.push({text: line.slice(lastIndex), style:'normal'});
+
+    // Dibuja cada segmento
+    segments.forEach(seg => {
+      pdf.setFont(undefined, seg.style==='bold'?'bold':seg.style==='italic'?'italic':'normal');
+      const splitSeg = pdf.splitTextToSize(seg.text, maxWidth);
+      splitSeg.forEach(s => {
+        if (y > 280) { pdf.addPage(); y = 20; }
+        pdf.text(s, xStart, y);
+        y += lineHeight;
+      });
+    });
+    y += 2; // pequeño espacio entre líneas
+  });
+  return y;
+}
+
+document.getElementById('rewriteBtn').addEventListener('click', rewriteText);
+
+document.getElementById('generatePdfBtn').addEventListener('click', () => {
+  const { jsPDF } = window.jspdf;
+  const text = rewrittenText.value.trim();
+  if (!text) { alert('Primero reescribe el texto con IA'); return; }
+
+  const hobby = document.getElementById('hobby').value.trim() || 'baloncesto';
+  const pdf = new jsPDF('p','mm','a4');
+  let y = 20;
+
+  pdf.setFontSize(22); pdf.setFont(undefined,'bold'); pdf.text('Texto explicado con tu afición', 20, y); y+=12;
+  pdf.setFontSize(12); pdf.setFont(undefined,'normal'); pdf.text(`Afición usada: ${hobby}`, 20, y); y+=10;
+
+  y = drawStyledText(pdf, text, 20, y);
+
+  pdf.save('Temario_Reescrito_Bonito.pdf');
+});
+</script>
+
+</body>
+</html>
